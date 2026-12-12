@@ -219,6 +219,7 @@ details .mb ul,details .mb ol{margin:0;padding:0 0 0 18px;display:flex;flex-dire
 .hero{position:relative}
 .pick{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:10px 2px;text-align:left;min-height:44px}.pick:first-of-type{border-top:0}.cbx{width:22px;height:22px;border:2px solid var(--muted);border-radius:6px;display:grid;place-items:center;font-size:14px;color:var(--accent-ink);flex:none}.pick[aria-checked="true"] .cbx{background:var(--accent);border-color:var(--accent)}.pv{margin-left:auto}
 .thm{position:absolute;top:4px;right:0;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:18px;line-height:1;display:grid;place-items:center}
+.repn{display:flex;flex-direction:column;gap:2px;margin:0 0 10px;padding:9px 12px;border:1px solid var(--accent);border-radius:12px;font-size:13px}.repn strong{font-size:13px}.repn span{color:var(--muted)}.repn.ok{border-color:var(--ok)}
 </style>
 <div id="decor" aria-hidden="true"><svg width="0" height="0" style="position:absolute"><defs>
 <symbol id="dcface" overflow="visible"><circle cx="-6" cy="0" r="1.9" fill="var(--dface)"/><circle cx="6" cy="0" r="1.9" fill="var(--dface)"/><path d="M-4 5 Q0 9 4 5" stroke="var(--dface)" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="-10" cy="4.5" r="2.6" fill="var(--dblush)" opacity=".6"/><circle cx="10" cy="4.5" r="2.6" fill="var(--dblush)" opacity=".6"/></symbol>
@@ -354,13 +355,22 @@ function viewTema(){
  return h+"</div>"}
 function startLearn(j,t){
  const pool=(t==="all"?BYJ[j]:BYT[t]).map(q=>q.id);if(!pool.length)return;
- S.ls={j:j,t:t,pool:pool,queue:[],hist:[],idx:-1,ans:{}};nextQ();nav("learn")}
+ S.ls={j:j,t:t,pool:pool,queue:[],hist:[],idx:-1,ans:{},rep:null,clr:null};nextQ();nav("learn")}
 function markLast(){const q=QM[S.ls.hist[S.ls.idx]];S.last={b:q.butir,lv:q.lv,ts:Date.now(),j:q.sec};store.set("skd9_last",S.last)}
-const LV_N=10;
+const LV_N=10,REP_N=3;
 function lvState(){return store.get("skd9_lvl",{})}
 function availLv(b){const s={};(BYT[b]||[]).forEach(q=>{s[q.lv||1]=1});return Object.keys(s).map(Number).sort()}
 function effLv(b){const st=lvState()[b]||{lv:1,ok:0},av=availLv(b);if(!av.length)return 1;const up=av.filter(x=>x>=st.lv);return up.length?up[0]:av[av.length-1]}
+function pickRep(L){
+ const b=L.rep.b,seen={};L.hist.forEach(i=>{seen[i]=1});
+ let c=L.pool.filter(i=>QM[i].butir===b&&!seen[i]);
+ if(!c.length){L.rep=null;return null}
+ const dn=store.get("skd9_done",{}),lv=effLv(b);
+ const c1=c.filter(i=>(QM[i].lv||1)===lv&&!dn[i]),c2=c.filter(i=>(QM[i].lv||1)===lv);
+ c=c1.length?c1:c2.length?c2:c;
+ return c[Math.floor(Math.random()*c.length)]}
 function pickNext(L){
+ if(L.rep){const r=pickRep(L);if(r!==null)return r}
  const dn=store.get("skd9_done",{});
  let c=L.pool.filter(i=>(QM[i].lv||1)===effLv(QM[i].butir)&&!dn[i]);
  if(!c.length){c=L.pool.filter(i=>(QM[i].lv||1)===effLv(QM[i].butir));c.forEach(i=>delete dn[i]);store.set("skd9_done",dn)}
@@ -377,17 +387,27 @@ function creditAnswer(q,ch){
  if(cur.ok>=LV_N&&cur.lv<mx){cur.lv=availLv(b).filter(x=>x>cur.lv)[0];cur.ok=0;up=cur.lv}
  else if(cur.ok>=LV_N)cur.ok=LV_N;
  st[b]=cur;store.set("skd9_lvl",st);return up}
+function repTrack(L,q,ch){
+ if(L.t!=="all"||q.sec==="TKP")return;
+ if(ch===q.answerIndex){
+  if(L.rep&&L.rep.b===q.butir){L.rep.ok++;if(L.rep.ok>=REP_N){L.rep=null;L.clr=q.id}}
+ }else{L.rep={b:q.butir,ok:0};L.clr=null}}
 function nextQ(){const L=S.ls;L.up=null;
  if(L.idx<L.hist.length-1)L.idx++;
  else{const id=pickNext(L);L.hist.push(id);L.idx=L.hist.length-1;{const dn=store.get("skd9_done",{});dn[id]=1;store.set("skd9_done",dn)}}
  markLast()}
+function repBanner(L,id){
+ if(L.t!=="all"||L.idx!==L.hist.length-1)return"";
+ if(L.rep)return'<div class="repn"><strong>Repeating topic: '+esc(temaName(L.rep.b))+'</strong><span>'+L.rep.ok+' of '+REP_N+' correct in a row</span></div>';
+ if(L.clr===id)return'<div class="repn ok"><strong>Topic cleared</strong><span>'+REP_N+' correct in a row. Back to mixed questions.</span></div>';
+ return""}
 function viewLearn(){
  const L=S.ls,id=L.hist[L.idx],q=QM[id],ch=L.ans[id],lock=ch!==undefined,tkp=q.sec==="TKP";
  const title=L.t==="all"?q.sec+" · All topics":q.sec+" · "+temaName(L.t);
  let h='<div class="topbar"><div class="row"><button class="back" data-act="back" aria-label="Back">‹</button><div class="grow"><span class="qno">'+esc(title)+'</span></div><span class="pill mono">Question '+(L.idx+1)+"</span></div></div>";
  const st=lvState()[q.butir]||{lv:1,ok:0},mx=availLv(q.butir).slice(-1)[0]||1,top=effLv(q.butir)>=mx&&st.ok>=LV_N;
  const prog=effLv(q.butir)>=mx?'Highest level in this topic':'Correct '+Math.min(st.ok,LV_N)+' of '+LV_N+' to level up';
- h+='<section class="card"><div class="lvbar"><div style="width:'+(effLv(q.butir)>=mx?100:Math.min(100,(st.ok||0)*100/LV_N))+'%"></div></div><p class="muted lvt">'+prog+'</p><div class="row" style="flex-wrap:wrap"><span class="pill tag">'+esc(temaName(q.butir))+"</span>"+(q.sub?'<span class="pill tag">'+esc(q.sub)+"</span>":"")+'</div><p class="qt">'+esc(q.q)+"</p>"+QF(q)+
+ h+='<section class="card"><div class="lvbar"><div style="width:'+(effLv(q.butir)>=mx?100:Math.min(100,(st.ok||0)*100/LV_N))+'%"></div></div><p class="muted lvt">'+prog+'</p>'+repBanner(L,id)+'<div class="row" style="flex-wrap:wrap"><span class="pill tag">'+esc(temaName(q.butir))+"</span>"+(q.sub?'<span class="pill tag">'+esc(q.sub)+"</span>":"")+'</div><p class="qt">'+esc(q.q)+"</p>"+QF(q)+
  '<ul class="opts" role="radiogroup" aria-label="Answer options">'+q.options.map((o,i)=>{
   let cls="opt",pill="";
   if(lock){
@@ -628,7 +648,7 @@ function act(name,el){
  case"jenis":S.jenis=d.v;nav("tema");break;
  case"tema":startLearn(S.jenis,d.v);break;
  case"pelajari":startLearn(d.j,d.v);break;
- case"lpick":{const L=S.ls,id=L.hist[L.idx];if(L.ans[id]===undefined){L.ans[id]=+d.i;const up=creditAnswer(QM[id],+d.i);if(up)L.up=up;render()}break}
+ case"lpick":{const L=S.ls,id=L.hist[L.idx];if(L.ans[id]===undefined){L.ans[id]=+d.i;const up=creditAnswer(QM[id],+d.i);if(up)L.up=up;repTrack(L,QM[id],+d.i);render()}break}
  case"lprev":if(S.ls.idx>0){S.ls.idx--;markLast();render();window.scrollTo(0,0)}break;
  case"lnext":nextQ();render();window.scrollTo(0,0);break;
  case"tryout":if(!S.att)startTryout();break;
